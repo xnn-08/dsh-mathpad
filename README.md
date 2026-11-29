@@ -163,13 +163,15 @@ ull`，不占空间。
 
 ## 安装与更新
 
-npm 包（首发 `0.1.1`）：
+从 GitHub 安装（不需要 npm）：
 
 ```powershell
-dsh plugin add dsh-mathpad
+dsh plugin add --profile desktop https://github.com/xnn-08/dsh-mathpad/archive/refs/tags/v0.1.1.tar.gz
 ```
 
-从源码/本地开发时，插件通过 `link:` 挂在 desktop profile 上，**本文件夹就是唯一源**；改完 `client.js` 后重载页面（`Ctrl+R`）生效，不用重装。
+在 DSH 的 Plugins → Add plugin 里填同一个地址也可以。
+
+本地开发时，插件通过 `link:` 挂在 desktop profile 上，**本文件夹就是唯一源**；改完 `client.js` 后重载页面（`Ctrl+R`）生效，不用重装。
 
 ## 测试
 
