@@ -4,7 +4,7 @@ window.__ModuleLoader__.load({
     const React = require('react');
     const h = React.createElement;
     // 与 package.json 的 version 保持一致：面板底部会显示它，用来确认页面里跑的是哪一版。
-    const VERSION = '0.1.1';
+    const VERSION = '0.1.2';
 
     // ---------------------------------------------------------------------
     // 符号表：面板渲染、页签、LaTeX 转换都从这张表生成。加一个符号 = 加一行。
@@ -54,9 +54,10 @@ window.__ModuleLoader__.load({
         templates: [
           ['x²', 'x²', 'x^{2}', 2, undefined, 'tpl'],
           ['x³', 'x³', 'x^{3}', 2, undefined, 'tpl'],
+          ['xⁿ', 'x^()', 'x^{}', 2, 'pow', 'tpl'],
           ['√', '√', '\\sqrt', 1, undefined, 'tpl'],
           ['ⁿ√', '√[]()', '\\sqrt[n]{}', 2, undefined, 'tpl'],
-          ['分式', '( )/( )', '\\frac{}{}', 2, undefined, 'tpl'],
+          ['分式', '( )/( )', '\\frac{}{}', 2, 'frac', 'tpl'],
         ],
       },
       {
@@ -159,6 +160,14 @@ window.__ModuleLoader__.load({
         title: '连乘上下限', symbol: '∏', labels: ['下限', '上限'], join: '^', placeholders: ['a', 'b'],
         build: (from, to) => '∏_(' + from + ')^(' + to + ')',
       },
+      frac: {
+        title: '分式', symbol: '', labels: ['分子', '分母'], join: '/', placeholders: ['a', 'b'],
+        build: (numerator, denominator) => '(' + numerator + ')/(' + denominator + ')',
+      },
+      pow: {
+        title: '幂', symbol: '', labels: ['底数', '指数'], join: '^', placeholders: ['x', 'n'],
+        build: (base, exponent) => base + '^(' + exponent + ')',
+      },
     };
 
     // 底部「数字」弹窗：3 列 × 4 行，1-9、0、.、/。
@@ -198,7 +207,13 @@ window.__ModuleLoader__.load({
 
     // 函数名已经由上面的正则处理，这里只收非函数符号，避免 \sin 被二次转义成 \\sin
     // 多字符符号按“一个整体”处理：退格一次删掉 sin / lim，而不是一个字母。
-    const TOKEN_NAMES = Array.from(new Set([...FUNCS, 'lim'])).sort((a, b) => b.length - a.length);
+    // LaTeX 仍用完整函数名（arcsin 等）；删除/移动按 arc + sin 两段，方便改写。
+    const FUNCTION_NAMES = Array.from(new Set([...FUNCS, 'lim'])).sort((a, b) => b.length - a.length);
+    const TOKEN_NAMES = Array.from(new Set([
+      ...FUNCS.filter((name) => !name.startsWith('arc')),
+      'arc',
+      'lim',
+    ])).sort((a, b) => b.length - a.length);
 
     // 切成符号序列，长名优先：arcsinsinx → [arcsin, sin, x]，limcosx → [lim, cos, x]。
     const tokenize = (source) => {
@@ -206,6 +221,12 @@ window.__ModuleLoader__.load({
       let index = 0;
       while (index < source.length) {
         const rest = source.slice(index);
+        // arcsin/arccos/arctan 拆成两段：删到 arccos 时先删 cos，留 arc 方便改成 arcsin。
+        if (/^arc(sin|cos|tan)/.test(rest)) {
+          tokens.push({ value: 'arc', start: index });
+          index += 3;
+          continue;
+        }
         const filledLim = /^lim\([^()]*\)→\([^()]*\)/.exec(rest);
         if (filledLim !== null) {
           tokens.push({ value: 'lim', start: index });
@@ -385,6 +406,8 @@ window.__ModuleLoader__.load({
         (match, low, high) => '\\prod_{' + low + '}^{' + high + '}');
       out = out.replace(/√\[([^\]]*)\]\(([^()]*)\)/g,
         (match, index, body) => '\\sqrt[' + index + ']{' + body + '}');
+      // 幂模板 x^(n+1) → x^{n+1}
+      out = out.replace(/([a-zA-Z0-9])\^\(([^()]*)\)/g, (match, base, exponent) => base + '^{' + exponent + '}');
       // 分式模板 (分子)/(分母) → \frac{分子}{分母}
       out = out.replace(/\(([^()]*)\)\/\(([^()]*)\)/g, (match, numerator, denominator) => '\\frac{' + numerator + '}{' + denominator + '}');
       // 函数名：长名优先；后面紧跟字母/数字时补一个空格（\sin x 而不是 \sinx）
@@ -889,10 +912,18 @@ window.__ModuleLoader__.load({
           caretAfter === undefined ? start + replacement.length : caretAfter);
       };
 
+      const AUTO_PAIRS = { '(': ')', '[': ']' };
       const insertSnippet = (snippet) => {
         if (state.direct) { insertDirect(snippet); rememberRecent(snippet); flash('✅ 已插入 ' + snippet); return; }
         const start = caret();
         const end = caretEnd();
+        const closing = AUTO_PAIRS[snippet];
+        if (closing !== undefined) {
+          replaceRange(start, end, snippet + closing, start + 1);
+          rememberRecent(snippet);
+          flash('✅ 已插入 ' + snippet + closing);
+          return;
+        }
         replaceRange(start, end, snippet);
         rememberRecent(snippet);
         flash('✅ 已插入 ' + snippet);
@@ -1036,12 +1067,41 @@ window.__ModuleLoader__.load({
         runItem(templates[index - symbols.length]);
       };
 
+      const tokenBoundaries = (source) => {
+        const starts = [0];
+        for (const token of tokenize(source)) starts.push(token.start);
+        starts.push(source.length);
+        return Array.from(new Set(starts)).sort((a, b) => a - b);
+      };
+
+      const moveCaretTo = (position) => {
+        putText(state.text, Math.max(0, Math.min(state.text.length, position)));
+      };
+
       const onDraftKeyDown = (event) => {
-        if (event.key === 'Escape') {
+        if (event.key === 'Escape') { event.stopPropagation(); closePanel(); return; }
+        if (event.altKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+          event.preventDefault();
           event.stopPropagation();
-          if (state.num) { patchPanel({ num: false }); return; }
-          closePanel();
+          const boundaries = tokenBoundaries(state.text);
+          const current = caret();
+          if (event.key === 'ArrowLeft') {
+            const previous = boundaries.filter((point) => point < current).pop();
+            if (previous !== undefined) moveCaretTo(previous);
+          } else {
+            const next = boundaries.find((point) => point > current);
+            if (next !== undefined) moveCaretTo(next);
+          }
           return;
+        }
+        if ((event.key === ')' || event.key === ']') && event.currentTarget !== null
+          && event.currentTarget.selectionStart === event.currentTarget.selectionEnd) {
+          const position = event.currentTarget.selectionStart;
+          if (state.text[position] === event.key) {
+            event.preventDefault();
+            moveCaretTo(position + 1);
+            return;
+          }
         }
         if (event.key === 'Backspace') {
           const input = event.currentTarget;

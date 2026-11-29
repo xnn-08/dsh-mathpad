@@ -74,7 +74,7 @@ vm.runInContext(code, context);
 
 assert.ok(registered !== null, 'module loader was not called');
 assert.strictEqual(registered.id, 'dsh-mathpad');
-assert.strictEqual(pkg.version, '0.1.1', 'package.json version must match the client');
+assert.strictEqual(pkg.version, '0.1.2', 'package.json version must match the client');
 
 const plugin = registered.factory(context.require);
 assert.ok(plugin && typeof plugin.apply === 'function', 'plugin.apply missing');
@@ -245,7 +245,7 @@ assert.ok(dialog !== null, 'panel must open after the trigger click');
 
 const versionTag = find(dialog, (node) => node.props && node.props.className === 'mss-version')[0];
 assert.ok(versionTag, 'panel must show its version so a stale module is obvious');
-assert.strictEqual(textOf(versionTag), 'v0.1.1', 'version tag must be v0.1.1');
+assert.strictEqual(textOf(versionTag), 'v0.1.2', 'version tag must be v0.1.2');
 
 // ---- 5 tabs --------------------------------------------------------------
 const tabLabels = nodeListOf(dialog, 'mss-tab').map(textOf);
@@ -289,13 +289,13 @@ clickTab('运算/结构');
 assert.strictEqual(activeTab(), '运算/结构');
 assert.deepStrictEqual(sectionLabels(), ['符号', '模板'], 'symbol area then template area');
 assert.strictEqual(symbolCells().length, 13, 'ops tab has 13 symbols');
-assert.strictEqual(templateCells().length, 5, 'ops tab has 5 templates');
+assert.strictEqual(templateCells().length, 6, 'ops tab has 6 templates');
 const opsTitles = symbolCells().map((node) => node.props.title);
 assert.deepStrictEqual(opsTitles,
   ['插入 +', '插入 -', '插入 *', '插入 ÷', '插入 =', '插入 (', '插入 )', '插入 [', '插入 ]',
     '插入 ±', '插入 ≠', '插入 ≤', '插入 ≥']);
 const tplTitles = templateCells().map((node) => node.props.title);
-assert.deepStrictEqual(tplTitles, ['插入 x²', '插入 x³', '插入 √', '插入 √[]()', '插入 ( )/( )']);
+assert.deepStrictEqual(tplTitles, ['插入 x²', '插入 x³', '插入 x^()', '插入 √', '插入 √[]()', '插入 ( )/( )']);
 assert.ok(templateCells().every((node) => hasClass(node, 'mss-cell-tpl')), 'template cells carry the template marker');
 
 // operators insert their own characters (÷ no longer shares '/' with the slash symbol)
@@ -322,9 +322,26 @@ clickBottom('/');
 assert.strictEqual(draftValue(), '√[/]()', 'template offset puts the caret inside the brackets');
 setDraft('', 0);
 clickCell('( )/( )');
-assert.strictEqual(draftValue(), '( )/( )');
-clickBottom('/');
-assert.strictEqual(draftValue(), '( /)/( )', 'fraction template puts the caret in the numerator');
+assert.ok(slotPage(), 'fraction opens the fill-in page');
+assert.strictEqual(textOf(nodeListOf(dialog, 'mss-slottitle')[0]), '分式');
+nodeListOf(dialog, 'mss-slotinput')[0].props.onChange({ target: { value: 'a' } });
+drawPanel();
+nodeListOf(dialog, 'mss-slotinput')[1].props.onChange({ target: { value: 'b' } });
+drawPanel();
+nodeListOf(dialog, 'mss-slotinput')[1].props.onKeyDown({ key: 'Enter', preventDefault() {}, stopPropagation() {} });
+drawPanel();
+assert.strictEqual(draftValue(), '(a)/(b)', 'fraction fill-in commits (a)/(b), got ' + draftValue());
+
+setDraft('', 0);
+clickCell('x^()');
+assert.ok(slotPage(), 'power opens the fill-in page');
+nodeListOf(dialog, 'mss-slotinput')[0].props.onChange({ target: { value: 'x' } });
+drawPanel();
+nodeListOf(dialog, 'mss-slotinput')[1].props.onChange({ target: { value: 'n+1' } });
+drawPanel();
+nodeListOf(dialog, 'mss-slotinput')[1].props.onKeyDown({ key: 'Enter', preventDefault() {}, stopPropagation() {} });
+drawPanel();
+assert.strictEqual(draftValue(), 'x^(n+1)', 'power fill-in commits x^(n+1), got ' + draftValue());
 
 // ---- ⁿ superscript toggle lives in the ops template area ----------------
 const supToggle = find(dialog, (node) => hasClass(node, 'mss-toggle'))[0];
@@ -386,7 +403,7 @@ for (const name of ['变量/常量', '运算/结构', '函数', '希腊字母', 
   clickTab(name);
   allCellTitles.push(...cellsOf().map((node) => node.props.title));
 }
-assert.strictEqual(allCellTitles.length, 10 + 18 + 11 + 31 + 10, 'total cells across the 5 tabs');
+assert.strictEqual(allCellTitles.length, 10 + 19 + 11 + 31 + 10, 'total cells across the 5 tabs');
 assert.strictEqual(new Set(allCellTitles).size, allCellTitles.length, 'symbols/templates are globally unique');
 
 // ---- bottom edit bar: clear / space ------------------------------------
@@ -580,6 +597,38 @@ assert.strictEqual(draftValue(), '', 'second delete removes the sum sign, got ' 
 setDraft('∏_(a)^(b)', 9);
 clickBottom('⌫ 删除');
 assert.strictEqual(draftValue(), '∏', 'filled product deletes its bounds as one subject, got ' + draftValue());
+
+setDraft('arccos', 6);
+clickBottom('⌫ 删除');
+assert.strictEqual(draftValue(), 'arc', 'arccos deletes cos first, got ' + draftValue());
+clickBottom('⌫ 删除');
+assert.strictEqual(draftValue(), '', 'second delete removes arc, got ' + draftValue());
+
+setDraft('sinx', 0);
+nodeListOf(dialog, 'mss-draftinput')[0].props.onKeyDown({
+  key: 'ArrowRight', altKey: true,
+  currentTarget: { selectionStart: 0, selectionEnd: 0 },
+  preventDefault() {}, stopPropagation() {},
+});
+drawPanel();
+assert.strictEqual(draftValue(), 'sinx');
+nodeListOf(dialog, 'mss-draftinput')[0].props.onKeyDown({
+  key: ')',
+  currentTarget: { selectionStart: 1, selectionEnd: 1 },
+  preventDefault() {}, stopPropagation() {},
+});
+
+clickTab('运算/结构');
+setDraft('', 0);
+clickCell('(');
+assert.strictEqual(draftValue(), '()', 'opening bracket auto-pairs, got ' + draftValue());
+nodeListOf(dialog, 'mss-draftinput')[0].props.onKeyDown({
+  key: ')',
+  currentTarget: { selectionStart: 1, selectionEnd: 1 },
+  preventDefault() {}, stopPropagation() {},
+});
+drawPanel();
+assert.strictEqual(draftValue(), '()', 'typing the closing bracket skips over the existing one, got ' + draftValue());
 
 setDraft('ln', 2);
 let prevented = false;
