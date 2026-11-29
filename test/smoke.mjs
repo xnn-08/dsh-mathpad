@@ -74,7 +74,7 @@ vm.runInContext(code, context);
 
 assert.ok(registered !== null, 'module loader was not called');
 assert.strictEqual(registered.id, 'dsh-mathpad');
-assert.strictEqual(pkg.version, '0.1.2', 'package.json version must match the client');
+assert.strictEqual(pkg.version, '0.1.3', 'package.json version must match the client');
 
 const plugin = registered.factory(context.require);
 assert.ok(plugin && typeof plugin.apply === 'function', 'plugin.apply missing');
@@ -245,7 +245,7 @@ assert.ok(dialog !== null, 'panel must open after the trigger click');
 
 const versionTag = find(dialog, (node) => node.props && node.props.className === 'mss-version')[0];
 assert.ok(versionTag, 'panel must show its version so a stale module is obvious');
-assert.strictEqual(textOf(versionTag), 'v0.1.2', 'version tag must be v0.1.2');
+assert.strictEqual(textOf(versionTag), 'v0.1.3', 'version tag must be v0.1.3');
 
 // ---- 5 tabs --------------------------------------------------------------
 const tabLabels = nodeListOf(dialog, 'mss-tab').map(textOf);
@@ -295,7 +295,7 @@ assert.deepStrictEqual(opsTitles,
   ['插入 +', '插入 -', '插入 *', '插入 ÷', '插入 =', '插入 (', '插入 )', '插入 [', '插入 ]',
     '插入 ±', '插入 ≠', '插入 ≤', '插入 ≥']);
 const tplTitles = templateCells().map((node) => node.props.title);
-assert.deepStrictEqual(tplTitles, ['插入 x²', '插入 x³', '插入 x^()', '插入 √', '插入 √[]()', '插入 ( )/( )']);
+assert.deepStrictEqual(tplTitles, ['插入 x²', '插入 x³', '插入 x^( )', '插入 √', '插入 √[ ]( )', '插入 ( )/( )']);
 assert.ok(templateCells().every((node) => hasClass(node, 'mss-cell-tpl')), 'template cells carry the template marker');
 
 // operators insert their own characters (÷ no longer shares '/' with the slash symbol)
@@ -316,33 +316,20 @@ setDraft('', 0);
 clickCell('x²');
 assert.strictEqual(draftValue(), 'x²');
 setDraft('', 0);
-clickCell('√[]()');
-assert.strictEqual(draftValue(), '√[]()');
+clickCell('√[ ]( )');
+assert.strictEqual(draftValue(), '√[ ]( )');
 clickBottom('/');
-assert.strictEqual(draftValue(), '√[/]()', 'template offset puts the caret inside the brackets');
+assert.strictEqual(draftValue(), '√[ /]( )', 'template offset puts the caret inside the brackets');
 setDraft('', 0);
 clickCell('( )/( )');
-assert.ok(slotPage(), 'fraction opens the fill-in page');
-assert.strictEqual(textOf(nodeListOf(dialog, 'mss-slottitle')[0]), '分式');
-nodeListOf(dialog, 'mss-slotinput')[0].props.onChange({ target: { value: 'a' } });
-drawPanel();
-nodeListOf(dialog, 'mss-slotinput')[1].props.onChange({ target: { value: 'b' } });
-drawPanel();
-nodeListOf(dialog, 'mss-slotinput')[1].props.onKeyDown({ key: 'Enter', preventDefault() {}, stopPropagation() {} });
-drawPanel();
-assert.strictEqual(draftValue(), '(a)/(b)', 'fraction fill-in commits (a)/(b), got ' + draftValue());
-
+assert.strictEqual(draftValue(), '( )/( )');
+clickBottom('/');
+assert.strictEqual(draftValue(), '( /)/( )', 'fraction caret starts in the numerator');
 setDraft('', 0);
-clickCell('x^()');
-assert.ok(slotPage(), 'power opens the fill-in page');
-nodeListOf(dialog, 'mss-slotinput')[0].props.onChange({ target: { value: 'x' } });
-drawPanel();
-nodeListOf(dialog, 'mss-slotinput')[1].props.onChange({ target: { value: 'n+1' } });
-drawPanel();
-nodeListOf(dialog, 'mss-slotinput')[1].props.onKeyDown({ key: 'Enter', preventDefault() {}, stopPropagation() {} });
-drawPanel();
-assert.strictEqual(draftValue(), 'x^(n+1)', 'power fill-in commits x^(n+1), got ' + draftValue());
-
+clickCell('x^( )');
+assert.strictEqual(draftValue(), 'x^( )');
+clickBottom('/');
+assert.strictEqual(draftValue(), 'x^(/ )', 'power caret starts inside the exponent gap');
 // ---- ⁿ superscript toggle lives in the ops template area ----------------
 const supToggle = find(dialog, (node) => hasClass(node, 'mss-toggle'))[0];
 assert.ok(supToggle, 'superscript toggle missing from the template area');

@@ -4,7 +4,7 @@ window.__ModuleLoader__.load({
     const React = require('react');
     const h = React.createElement;
     // 与 package.json 的 version 保持一致：面板底部会显示它，用来确认页面里跑的是哪一版。
-    const VERSION = '0.1.2';
+    const VERSION = '0.1.3';
 
     // ---------------------------------------------------------------------
     // 符号表：面板渲染、页签、LaTeX 转换都从这张表生成。加一个符号 = 加一行。
@@ -54,10 +54,10 @@ window.__ModuleLoader__.load({
         templates: [
           ['x²', 'x²', 'x^{2}', 2, undefined, 'tpl'],
           ['x³', 'x³', 'x^{3}', 2, undefined, 'tpl'],
-          ['xⁿ', 'x^()', 'x^{}', 2, 'pow', 'tpl'],
+          ['xⁿ', 'x^( )', 'x^{}', 3, undefined, 'tpl'],
           ['√', '√', '\\sqrt', 1, undefined, 'tpl'],
-          ['ⁿ√', '√[]()', '\\sqrt[n]{}', 2, undefined, 'tpl'],
-          ['分式', '( )/( )', '\\frac{}{}', 2, 'frac', 'tpl'],
+          ['ⁿ√', '√[ ]( )', '\\sqrt[n]{}', 3, undefined, 'tpl'],
+          ['分式', '( )/( )', '\\frac{}{}', 2, undefined, 'tpl'],
         ],
       },
       {
@@ -159,14 +159,6 @@ window.__ModuleLoader__.load({
       prod: {
         title: '连乘上下限', symbol: '∏', labels: ['下限', '上限'], join: '^', placeholders: ['a', 'b'],
         build: (from, to) => '∏_(' + from + ')^(' + to + ')',
-      },
-      frac: {
-        title: '分式', symbol: '', labels: ['分子', '分母'], join: '/', placeholders: ['a', 'b'],
-        build: (numerator, denominator) => '(' + numerator + ')/(' + denominator + ')',
-      },
-      pow: {
-        title: '幂', symbol: '', labels: ['底数', '指数'], join: '^', placeholders: ['x', 'n'],
-        build: (base, exponent) => base + '^(' + exponent + ')',
       },
     };
 
@@ -405,9 +397,9 @@ window.__ModuleLoader__.load({
       out = out.replace(/∏_\(([^()]*)\)\^\(([^()]*)\)/g,
         (match, low, high) => '\\prod_{' + low + '}^{' + high + '}');
       out = out.replace(/√\[([^\]]*)\]\(([^()]*)\)/g,
-        (match, index, body) => '\\sqrt[' + index + ']{' + body + '}');
+        (match, index, body) => '\\sqrt[' + index.trim() + ']{' + body.trim() + '}');
       // 幂模板 x^(n+1) → x^{n+1}
-      out = out.replace(/([a-zA-Z0-9])\^\(([^()]*)\)/g, (match, base, exponent) => base + '^{' + exponent + '}');
+      out = out.replace(/([a-zA-Z0-9])\^\(([^()]*)\)/g, (match, base, exponent) => base + '^{' + exponent.trim() + '}');
       // 分式模板 (分子)/(分母) → \frac{分子}{分母}
       out = out.replace(/\(([^()]*)\)\/\(([^()]*)\)/g, (match, numerator, denominator) => '\\frac{' + numerator + '}{' + denominator + '}');
       // 函数名：长名优先；后面紧跟字母/数字时补一个空格（\sin x 而不是 \sinx）
@@ -1033,6 +1025,12 @@ window.__ModuleLoader__.load({
       };
 
       const sourceText = state.direct ? state.chain.join('') : state.text;
+      const formatHint = (() => {
+        if (/√\[/.test(sourceText)) return '根式：√[n](x) 表示 n 次根号下 x';
+        if (/\^\(/.test(sourceText)) return '幂：x^(n+1) 表示 x 的 n+1 次方';
+        if (/\([^()]*\)\/\(/.test(sourceText)) return '分式：(a)/(b) 表示 b 分之 a';
+        return '空心括号留了空格，可以直接点进去填';
+      })();
       const reading = state.latex ? toLatex(sourceText) : explain(sourceText);
 
       const activeGroup = groupOf(state.tab);
@@ -1489,7 +1487,7 @@ window.__ModuleLoader__.load({
                   : h('span', { className: 'mss-math' }, reading),
                 h('span', { className: 'mss-note' }, state.latex
                   ? '· 插入时用这段 LaTeX'
-                  : '· sin²x → (sin x)²　· e3 → e³　· x5 → x⁵'),
+                  : '· ' + formatHint),
               ),
             ),
             h('div', { className: 'mss-foot' },
